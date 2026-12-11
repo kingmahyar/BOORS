@@ -6,6 +6,7 @@ import { canNotify, send as send_, outbox } from './lib/notify.js';
 import { monitorInfo, applyHolidays, parseHolidays } from './lib/monitor.js';
 import { refreshMarket, refreshIndices, refreshNotices, refreshTelegram, refreshFeeds, refreshRates, refreshSymbols, loadSymbol, symbolItem, config, DEFAULT_CONFIG, startScheduler, trackedList } from './lib/jobs.js';
 import { home, positions } from './lib/home.js';
+import { sectorTable, sectorHistory, flowState, candidates, trendOutcomes } from './lib/flow.js';
 import { metrics } from './lib/analysis.js';
 import { tseSearch } from './lib/fetchers.js';
 import { apply, FILTERS } from './lib/screen.js';
@@ -17,6 +18,7 @@ import { readTable } from './lib/xlsx.js';
 import { detect, detectSummary, parseSummary, detectLedger, parseLedger, parseTrades, parseHoldings } from './lib/importer.js';
 import { behavior, summaryReport } from './lib/behavior.js';
 import { tehran } from './lib/time.js';
+import { fetchNav, navQuota } from './lib/brs.js';
 import crypto from 'node:crypto';
 import { runBackup, restore, listBackups, backupPath } from './lib/backup.js';
 
@@ -182,6 +184,30 @@ const routes = {
     if (!f) { for (const x of [refreshMarket, refreshIndices, refreshNotices, refreshFeeds, refreshRates, refreshTelegram]) await x(); await refreshSymbols(true); } else await f(); return read('status', {}); },
   'POST /api/notify/test': () => ({ ok: send_({ id: 1, title: 'بورس‌یار', text: 'اعلان آزمایشی: اگر این را می‌بینید، هشدارهای حد ضرر و سیگنال فروش به همین شکل می‌رسند.', high: false }), canNotify: canNotify() }),
   'GET /api/outbox': (_r, u) => outbox(Number(u.searchParams.get('after')) || 0),
+  'GET /api/sectors': () => sectorTable(read('market', { rows: [] }).rows),
+  'GET /api/sector': (_r, u) => {
+    const name = u.searchParams.get('name') ?? '', rows = read('market', { rows: [] }).rows.filter(r => r.sector === name && r.value > 0), h = (sectorHistory().by.get(name) ?? []);
+    return { sector: name, flow: flowState(h), series: h.map(x => ({ day: x.day, money: x.money, value: x.value, change: x.change })), symbols: rows.sort((a, b) => b.value - a.value).slice(0, 40).map(r => ({ id: r.id, symbol: r.symbol, price: r.price, change: r.change, value: r.value, money: r.money, power: r.power })) };
+  },
+  'GET /api/peers': (_r, u) => {
+    const ins = u.searchParams.get('ins') ?? '', rows = read('market', { rows: [] }).rows, me = rows.find(r => r.id === ins); if (!me) return { sector: null, peers: [] };
+    const peers = rows.filter(r => r.sector === me.sector && r.id !== ins && r.value > 0).sort((a, b) => b.value - a.value).slice(0, 14).map(r => ({ id: r.id, symbol: r.symbol, change: r.change }));
+    return { sector: me.sector, me: { symbol: me.symbol, change: me.change }, flow: flowState(sectorHistory().by.get(me.sector) ?? []), peers };
+  },
+  'GET /api/nav': async (_r, u) => {
+    const ins = u.searchParams.get('ins') ?? '', cfg = config(), me = read('market', { rows: [] }).rows.find(r => r.id === ins);
+    if (!cfg.brsUrl) return { ok: false, error: 'کلید BrsApi در تنظیمات وارد نشده است' };
+    if (!me) return { ok: false, error: 'نماد در بازار امروز پیدا نشد' };
+    try {
+      const n = await fetchNav(cfg.brsUrl, me.symbol), price = me.price;
+      return { ok: true, ...n, price, premium: price && n.redeem ? (price / n.redeem - 1) * 100 : null, quota: navQuota().Nav ?? 0 };
+    } catch (e) { return { ok: false, error: String(e.message).slice(0, 200) }; }
+  },
+  'GET /api/trend': () => {
+    const pos = positions(), rows = read('market', { rows: [] }).rows, held = new Set(pos.flatMap(p => [p.key, p.ins])), cfg = config();
+    const weak = pos.some(p => p.trend?.state === 'weak' || p.trend?.state === 'broken');
+    return { positions: pos.map(p => ({ key: p.key, ins: p.ins, symbol: p.symbol, qty: p.qty, price: p.price, pnlPct: p.pnlPct, trend: p.trend })), candidates: weak ? candidates({ tracked: trackedList(40), held, rows, feePct: cfg.feePct }) : [], outcomes: trendOutcomes(), feePct: cfg.feePct };
+  },
   'GET /api/monitor': () => monitorInfo(),
   'GET /api/status': () => read('status', {}),
   'GET /api/config': () => { const c = config(); return { ...Object.fromEntries(Object.entries(c).filter(([k]) => !SECRET.includes(k))), hasBrs: !!c.brsUrl, hasBale: !!c.baleToken, canNotify: canNotify() }; },
@@ -192,6 +218,7 @@ const routes = {
     if (n.channels.split(/[\s,،]+/).filter(Boolean).some(c => !validChannel(c))) throw new Error('نام کانال تلگرام نامعتبر است (فقط نام کاربری، مثل C0dal724)');
     if (b.clearBrs) n.brsUrl = ''; if (b.clearBale) { n.baleToken = ''; n.baleChat = ''; }
     if (n.brsUrl) { const u = new URL(n.brsUrl); if (u.protocol !== 'https:' || !/(^|\.)brsapi\.ir$/i.test(u.hostname)) throw new Error('فقط نشانی https از brsapi.ir پذیرفته می‌شود'); }
+    n.scaleOut1 = Math.min(90, Math.max(5, n.scaleOut1)); n.scaleOut2 = Math.min(90, Math.max(5, n.scaleOut2)); n.trendValueRatio = Math.min(1.2, Math.max(0.3, n.trendValueRatio));
     const hr = parseHolidays(n.holidays);
     if (hr.bad.length) throw new Error('تاریخ تعطیلی نامعتبر: ' + hr.bad.slice(0, 3).join('، '));
     write('config', n); applyHolidays(n.holidays); return { ok: true, holidays: hr.days.size }; },
