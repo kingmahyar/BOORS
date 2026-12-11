@@ -13,12 +13,13 @@ final class Boot {
     static final String BASE = "http://127.0.0.1:" + PORT;
 
     static void ensureStarted(Context ctx) {
+        Diag.init(ctx); Diag.log("service: preparing files");
         File app = new File(ctx.getFilesDir(), "app");
         File mark = new File(ctx.getFilesDir(), "app.version");
         String ver = String.valueOf(version(ctx));
         try {
             if (!mark.exists() || !ver.equals(read(mark))) {
-                for (String n : new String[]{"lib", "public", "server.js", "package.json"}) deleteTree(new File(app, n));
+                for (String n : new String[]{"lib", "public", "server.js", "android-main.mjs", "package.json"}) deleteTree(new File(app, n));
                 copyAssets(ctx.getAssets(), "nodejs", app);
                 write(mark, ver);
             }
@@ -27,6 +28,7 @@ final class Boot {
         File data = new File(ctx.getFilesDir(), "data"); data.mkdirs();
         File ext = ctx.getExternalFilesDir("backups");
         File bk = ext != null ? ext : new File(ctx.getFilesDir(), "backups"); bk.mkdirs();
+        Diag.log("files ready: " + new File(app, "server.js").exists() + " / " + new File(app, "android-main.mjs").exists());
         NodeBridge.setEnv("BY_ANDROID", "1");
         NodeBridge.setEnv("BY_DATA", data.getAbsolutePath());
         NodeBridge.setEnv("BY_BACKUPS", bk.getAbsolutePath());
@@ -34,7 +36,9 @@ final class Boot {
         NodeBridge.setEnv("BY_HOST", "127.0.0.1");
         NodeBridge.setEnv("HOME", ctx.getFilesDir().getAbsolutePath());
         NodeBridge.setEnv("TMPDIR", ctx.getCacheDir().getAbsolutePath());
-        NodeBridge.startOnce(new String[]{"node", new File(app, "server.js").getAbsolutePath()});
+        Diag.log("starting node");
+        NodeBridge.startOnce(new String[]{"node", new File(app, "android-main.mjs").getAbsolutePath()});
+        Diag.log("node thread launched");
     }
 
     private static long version(Context c) {

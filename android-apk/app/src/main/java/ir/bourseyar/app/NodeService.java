@@ -44,7 +44,7 @@ public class NodeService extends Service {
             wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bourse:node");
             wake.setReferenceCounted(false); wake.acquire();
         }
-        try { Boot.ensureStarted(this); } catch (Throwable t) { android.util.Log.e("BOURSE", "start failed", t); }
+        try { Boot.ensureStarted(this); } catch (Throwable t) { android.util.Log.e("BOURSE", "start failed", t); Diag.log("service start failed: " + t); }
         if (poller == null) {
             poller = new Thread(new Runnable() { @Override public void run() { pollLoop(); } }, "outbox");
             poller.setDaemon(true); poller.start();

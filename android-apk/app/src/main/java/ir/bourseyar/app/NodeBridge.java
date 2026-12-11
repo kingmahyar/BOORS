@@ -13,7 +13,7 @@ final class NodeBridge {
         if (started) return;
         started = true;
         Thread t = new Thread(null, new Runnable() {
-            @Override public void run() { start(args); started = false; }
+            @Override public void run() { try { int c = start(args); Diag.log("node returned " + c); } catch (Throwable t) { Diag.log("node start error: " + t); } started = false; }
         }, "node-main", 4 * 1024 * 1024);
         t.start();
     }

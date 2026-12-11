@@ -24,7 +24,7 @@ android {
 // کد برنامه (server.js، lib، public) از ریشه مخزن داخل assets کپی می‌شود تا همان کد نسخه رایانه/سرور اجرا شود
 def nodeAssets = layout.buildDirectory.dir('generated/nodeAssets')
 tasks.register('syncNodeApp', Sync) {
-    from("$rootDir/..") { include 'server.js', 'package.json', 'lib/**', 'public/**' }
+    from("$rootDir/..") { include 'server.js', 'android-main.mjs', 'package.json', 'lib/**', 'public/**' }
     into nodeAssets.map { it.dir('nodejs') }
 }
 android.sourceSets.main.assets.srcDir(nodeAssets)
