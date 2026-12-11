@@ -1,0 +1,47 @@
+#!/bin/sh
+# BourseYar control tool for Termux:  bourse start|stop|restart|status|logs|open|backup|doctor|update [zip]
+BASE="$HOME/bourse"; APP="$BASE/app"; DATA="$BASE/data"; LOG="$BASE/bourse.log"; PIDF="$BASE/bourse.pid"
+PORT="${PORT:-8765}"; URL="http://localhost:$PORT"
+alive() { [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; }
+up() { node -e "fetch('http://127.0.0.1:$PORT/api/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; }
+case "$1" in
+  start)
+    if alive; then echo "Already running (pid $(cat "$PIDF"))."; exit 0; fi
+    [ -f "$APP/server.js" ] || { echo "App not found in $APP. Run android/install.sh first."; exit 1; }
+    command -v termux-wake-lock >/dev/null && termux-wake-lock   # keeps the CPU awake so the monitor keeps working
+    export BY_DATA="$DATA" PORT="$PORT" APP
+    nohup sh -c 'cd "$APP" && exec node server.js' >> "$LOG" 2>&1 &
+    echo $! > "$PIDF"; sleep 1
+    if alive; then echo "Started. Open $URL"; else echo "Failed to start. See: bourse logs"; exit 1; fi ;;
+  stop)
+    if alive; then kill "$(cat "$PIDF")"; rm -f "$PIDF"; echo "Stopped."; else echo "Not running."; fi
+    command -v termux-wake-unlock >/dev/null && termux-wake-unlock ;;
+  restart) "$0" stop; sleep 1; "$0" start ;;
+  status)
+    if alive && up; then echo "RUNNING  $URL  (pid $(cat "$PIDF"))"; elif alive; then echo "Process is up but not answering yet."; else echo "STOPPED"; exit 1; fi ;;
+  logs) tail -n "${2:-60}" "$LOG" ;;
+  open) command -v termux-open-url >/dev/null && termux-open-url "$URL" || echo "Open in Chrome: $URL" ;;
+  backup)
+    node -e "fetch('http://127.0.0.1:$PORT/api/backup',{method:'POST',headers:{origin:'$URL'}}).then(r=>r.json()).then(j=>console.log(j.name?'Backup: '+j.name+' '+(j.notes||[]).join(', '):j))" ;;
+  doctor)
+    ok() { printf '  [ OK ] %s\n' "$*"; }; no() { printf '  [FIX ] %s\n' "$*"; }
+    echo "BourseYar check-up"
+    V=$(node -p "process.versions.node" 2>/dev/null) && ok "Node $V" || no "Node.js missing: pkg install nodejs-lts"
+    node -e "new Intl.DateTimeFormat('en',{timeZone:'Asia/Tehran'}).format()" 2>/dev/null && ok "Tehran time zone data" || ok "Tehran time zone: using built-in fixed offset (fine)"
+    alive && up && ok "App is running ($URL)" || no "App is not running: bourse start"
+    command -v termux-notification >/dev/null && termux-notification --id 9 --title "BourseYar" --content "Test notification" --priority low 2>/dev/null && ok "Notifications (if you saw one, Termux:API app is installed)" || no "Install the Termux:API app (same source as Termux) so alerts can show"
+    [ -d "$HOME/storage/shared" ] && ok "Storage access (backups go to Files > BourseYar)" || no "Run: termux-setup-storage"
+    [ -f "$HOME/.termux/boot/bourse" ] && ok "Auto-start file present (install the Termux:Boot app and open it once)" || no "Boot script missing"
+    node -e "const c=new AbortController();setTimeout(()=>c.abort(),8000);fetch('https://cdn.tsetmc.com/api/ClientType/GetClientTypeAll',{signal:c.signal}).then(r=>console.log('  [ OK ] TSETMC reachable (HTTP '+r.status+')')).catch(e=>console.log('  [FIX ] TSETMC not reachable: '+(e.cause&&e.cause.code||e.name)+'  (check internet / VPN)'))"
+    echo "  [TIP ] Android: Settings > Apps > Termux > Battery > Unrestricted, so the system does not stop the monitor."
+    ;;
+  update)
+    ZIP="$2"; [ -n "$ZIP" ] || ZIP=$(ls -t "$HOME"/storage/downloads/bourse-android-*.zip 2>/dev/null | head -n1)
+    [ -f "$ZIP" ] || { echo "Usage: bourse update /path/to/bourse-android-X.zip  (or put the zip in Downloads)"; exit 1; }
+    T=$(mktemp -d); unzip -q "$ZIP" -d "$T" || exit 1
+    S=$(dirname "$(find "$T" -maxdepth 3 -name server.js | head -n1)"); [ -f "$S/server.js" ] || { echo "server.js not found in zip"; exit 1; }
+    "$0" stop; rm -rf "$APP/lib" "$APP/public" "$APP/android"; cp -R "$S"/. "$APP"/; rm -rf "$APP/data" "$T"
+    cp "$APP/android/bourse" "$PREFIX/bin/bourse"; chmod 755 "$PREFIX/bin/bourse"; cp "$APP/android/boot.sh" "$HOME/.termux/boot/bourse" 2>/dev/null
+    echo "Updated (your data was kept)."; "$0" start ;;
+  *) echo "Usage: bourse start | stop | restart | status | logs [n] | open | backup | doctor | update [zip]"; exit 1 ;;
+esac

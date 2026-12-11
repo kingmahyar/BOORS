@@ -1,0 +1,15 @@
+:root{--bg:#eef3ff;--card:#fff;--ink:#1c2740;--mut:#6a7893;--blue:#1d5fd1;--red:#d63c3c;--amb:#e08a00;--grn:#1f9d63}
+*{box-sizing:border-box}body{margin:0;width:360px;background:var(--bg);color:var(--ink);font:13px/1.6 Tahoma,"Vazirmatn",sans-serif;direction:rtl}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#1d5fd1,#3b86f0);color:#fff}
+header b{flex:1;font-size:15px}.pill{background:#fff3;border-radius:10px;padding:1px 8px;font-size:11px}
+header button{background:#fff3;color:#fff;border:0;border-radius:8px;width:28px;height:28px;cursor:pointer;font-size:15px}
+main{padding:10px;max-height:420px;overflow:auto}
+.card{background:var(--card);border-radius:12px;padding:8px 10px;margin-bottom:8px;box-shadow:0 1px 3px #1d5fd11a}
+.card h4{margin:0 0 4px;font-size:12px;color:var(--mut);font-weight:600}
+.al{border-right:4px solid var(--mut);padding:4px 8px;margin:4px 0;background:#f6f8fd;border-radius:6px}
+.al.bad{border-color:var(--red)}.al.warn{border-color:var(--amb)}.al.good{border-color:var(--grn)}
+.al b{display:block}.al span{color:var(--mut);font-size:12px}
+.row{display:flex;justify-content:space-between;padding:2px 0}.up{color:var(--grn)}.dn{color:var(--red)}.mut{color:var(--mut)}
+footer{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#fff;border-top:1px solid #dfe6f5}
+footer button{border:1px solid #c9d6f2;background:#fff;color:var(--blue);border-radius:8px;padding:5px 10px;cursor:pointer;font:inherit}
+footer .pri{background:var(--blue);color:#fff;border-color:var(--blue)}footer a{margin-right:auto;color:var(--mut);font-size:12px}

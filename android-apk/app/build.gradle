@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ir.bourseyar.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ir.bourseyar.app'
+        minSdk 24            // حداقل نسخه‌ای که Node برایش ساخته شده
+        targetSdk 34
+        versionCode 20
+        versionName '2.0.0'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        externalNativeBuild { cmake { cppFlags ''; arguments '-DANDROID_STL=c++_shared' } }
+    }
+    externalNativeBuild { cmake { path 'CMakeLists.txt' } }
+    sourceSets { main { jniLibs.srcDirs = ['libnode/bin'] } }
+    packaging { jniLibs { useLegacyPackaging = true; pickFirsts += ['**/libnode.so', '**/libc++_shared.so'] } }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+// کد برنامه (server.js، lib، public) از ریشه مخزن داخل assets کپی می‌شود تا همان کد نسخه رایانه/سرور اجرا شود
+def nodeAssets = layout.buildDirectory.dir('generated/nodeAssets')
+tasks.register('syncNodeApp', Sync) {
+    from("$rootDir/..") { include 'server.js', 'package.json', 'lib/**', 'public/**' }
+    into nodeAssets.map { it.dir('nodejs') }
+}
+android.sourceSets.main.assets.srcDir(nodeAssets)
+preBuild.dependsOn 'syncNodeApp'
+
+// اگر libnode.so آماده نباشد، پیام روشن بده
+preBuild.doFirst {
+    if (!file('libnode/bin/arm64-v8a/libnode.so').exists())
+        throw new GradleException('libnode.so پیدا نشد. ابتدا اجرا کنید: sh android-apk/scripts/fetch-libnode.sh')
+}

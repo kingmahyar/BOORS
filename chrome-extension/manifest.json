@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "بورس‌یار",
+  "short_name": "بورس‌یار",
+  "version": "2.0.0",
+  "description": "اعلان هشدارهای بورس‌یار، خلاصه بازار و پرتفوی در نوار ابزار کروم. به سرور خودتان وصل می‌شود.",
+  "minimum_chrome_version": "110",
+  "icons": { "16": "icon-16.png", "48": "icon-48.png", "128": "icon-128.png" },
+  "action": { "default_title": "بورس‌یار", "default_popup": "popup.html", "default_icon": { "16": "icon-16.png", "48": "icon-48.png" } },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "options_page": "options.html",
+  "permissions": ["storage", "alarms", "notifications"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"]
+}
