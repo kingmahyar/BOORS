@@ -6,8 +6,22 @@
 <meta name="apple-mobile-web-app-title" content="بورس‌یار"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>بورس‌یار</title><link rel="stylesheet" href="/style.css"></head>
-<body><aside><div class="brand"><img src="/icon.png" alt=""><span>بورس‌یار</span></div><nav id="nav"></nav><small id="foot"></small></aside>
+<body><div id="cover" role="dialog" aria-label="جلد برنامه" tabindex="-1"><div class="cv-in">
+<img class="cv-logo" src="/icon-192.png" alt="" width="84" height="84">
+<h1 class="cv-title">بورس‌یار</h1><p class="cv-sub">همراه هوشمند تصمیم‌های بازار سهام</p>
+<svg class="art" viewBox="0 0 360 200" aria-hidden="true" focusable="false">
+<defs><linearGradient id="cg1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f7bf0"/><stop offset=".55" stop-color="#14b8a6"/><stop offset="1" stop-color="#ff7a59"/></linearGradient>
+<linearGradient id="cg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f7bf0" stop-opacity=".22"/><stop offset="1" stop-color="#2f7bf0" stop-opacity="0"/></linearGradient></defs>
+<g stroke="#c9d6f2" stroke-width="1" opacity=".7"><path d="M10 40h340M10 90h340M10 140h340M10 188h340"/></g>
+<g class="bars"><rect x="34" y="128" width="16" height="48" rx="4" fill="#9cc2ff"/><rect x="74" y="112" width="16" height="64" rx="4" fill="#7fe0d2"/><rect x="114" y="120" width="16" height="56" rx="4" fill="#9cc2ff"/><rect x="154" y="96" width="16" height="80" rx="4" fill="#7fe0d2"/><rect x="194" y="84" width="16" height="92" rx="4" fill="#9cc2ff"/><rect x="234" y="66" width="16" height="110" rx="4" fill="#7fe0d2"/><rect x="274" y="48" width="16" height="128" rx="4" fill="#ffb199"/><rect x="314" y="30" width="16" height="146" rx="4" fill="#ff9d80"/></g>
+<path d="M12 150 C48 140 62 118 98 122 C132 126 140 96 176 88 C212 80 222 64 258 54 C288 46 306 30 340 14 L340 188 L12 188Z" fill="url(#cg2)"/>
+<path class="line" d="M12 150 C48 140 62 118 98 122 C132 126 140 96 176 88 C212 80 222 64 258 54 C288 46 306 30 340 14" fill="none" stroke="url(#cg1)" stroke-width="5" stroke-linecap="round" pathLength="1"/>
+<circle class="dot" cx="340" cy="14" r="7" fill="#ff7a59" stroke="#fff" stroke-width="3"/></svg>
+<button type="button" id="cvgo" class="cv-btn">ورود به برنامه</button>
+<div class="cv-ded"><span class="cv-l1">با تقدیم عشق به همسر عزیزم</span><span class="cv-name">Somayeh <b class="cv-heart" aria-label="قلب">&#9829;</b></span></div>
+</div></div>
+<aside><div class="brand"><img src="/icon.png" alt=""><span>بورس‌یار</span></div><nav id="nav"></nav><small id="foot"></small></aside>
 <header id="bar"><button type="button" id="back" aria-label="بازگشت" hidden>‹</button><span id="bt">بورس‌یار</span><span id="off" hidden>آفلاین</span><button type="button" id="rf" aria-label="به‌روزرسانی">↻</button></header>
 <main class="page"><div id="ticker" class="ticker"></div><h1 id="title"></h1><p id="sub"></p><div id="view"></div></main>
 <div id="tabs" role="navigation" aria-label="منوی اصلی"></div><div id="sheet" hidden><div id="sheetbg"></div><div id="sheetbody"></div></div><p id="msg" role="status"></p>
-<script type="module" src="/app.js"></script></body></html>
+<script src="/cover.js"></script><script type="module" src="/app.js"></script></body></html>

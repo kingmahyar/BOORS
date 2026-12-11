@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         splash = new TextView(this);
-        splash.setText("در حال راه‌اندازی بورس‌یار…");splash.setPadding(24, 48, 24, 24);
+        splash.setText("بورس‌یار\n\nدر حال راه‌اندازی…\n\nبا تقدیم عشق به همسر عزیزم\nSomayeh \u2665");splash.setPadding(24, 48, 24, 24);
         splash.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL); splash.setTextSize(17); splash.setTextColor(Color.parseColor("#1C2740"));
         splash.setBackgroundColor(Color.parseColor("#EEF3FF"));
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 for (int i = 0; i < 90; i++) {
                     final int sec = i;
-                    runOnUiThread(new Runnable() { @Override public void run() { if (!loaded) splash.setText("در حال راه‌اندازی بورس‌یار… (" + sec + ")\n\n" + Diag.tail("run.log", 14) + "\n" + Diag.tail("node.log", 10)); } });
+                    runOnUiThread(new Runnable() { @Override public void run() { if (!loaded) splash.setText("بورس‌یار\n\nدر حال راه‌اندازی…\n\nبا تقدیم عشق به همسر عزیزم\nSomayeh \u2665" + (sec >= 10 ? "\n\n" + Diag.tail("run.log", 14) + "\n" + Diag.tail("node.log", 10) : "")); } });
                     if (NodeService.getJson(Boot.BASE + "/api/status") != null) {
                         runOnUiThread(new Runnable() { @Override public void run() { loaded = true; web.loadUrl(Boot.BASE + "/#/" + page); } });
                         return;
