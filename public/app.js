@@ -18,6 +18,38 @@ function spark(vals, w = 110, h = 32) {
   const lo = Math.min(...vals), hi = Math.max(...vals), pts = vals.map((v, i) => `${(i / (vals.length - 1) * w).toFixed(1)},${(h - 3 - (v - lo) / ((hi - lo) || 1) * (h - 6)).toFixed(1)}`).join(' ');
   return svg('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}` }, svg('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': 2 }));
 }
+// ===== اجزای ظاهری جدید =====
+const chgPill = v => el('span', { className: 'cp ' + (v > 0 ? 'up' : v < 0 ? 'dn' : ''), textContent: v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v))}٪` });
+// نمایشگر نیم‌دایره‌ای ۰ تا max؛ رنگ از قرمز تا سبز
+function gauge(value, max = 5, label = '') {
+  const R = 54, C = Math.PI * R, f = Math.max(0, Math.min(1, (value ?? 0) / max)), hue = Math.round(f * 130);
+  return el('div', { className: 'gauge' }, svg('svg', { viewBox: '0 0 140 84', role: 'img', 'aria-label': `${label} ${value ?? '—'} از ${max}` },
+    svg('path', { d: 'M16 74a54 54 0 0 1 108 0', fill: 'none', stroke: '#e6ebf2', 'stroke-width': 13, 'stroke-linecap': 'round' }),
+    value == null ? '' : svg('path', { d: 'M16 74a54 54 0 0 1 108 0', fill: 'none', stroke: `hsl(${hue} 70% 44%)`, 'stroke-width': 13, 'stroke-linecap': 'round', 'stroke-dasharray': `${(C * f).toFixed(1)} ${C.toFixed(1)}` }),
+    svg('text', { x: 70, y: 66, 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 800, fill: 'currentColor' }, value == null ? '—' : fmt(Math.round(value * 10) / 10)),
+    svg('text', { x: 14, y: 82, 'font-size': 9, fill: '#98a2b3', 'text-anchor': 'middle' }, '۰'), svg('text', { x: 126, y: 82, 'font-size': 9, fill: '#98a2b3', 'text-anchor': 'middle' }, fmt(max))),
+    label ? el('small', { textContent: label }) : '');
+}
+// ردیف نماد: نام و قیمت در یک سمت، درصد تغییر و ارزش معاملات در سمت دیگر
+const symRow = r => el('button', { type: 'button', className: 'srow', onclick: () => go('symbol', 'ins=' + (r.ins ?? r.id) + '&symbol=' + encodeURIComponent(r.symbol)) },
+  el('span', { className: 'sn' }, el('b', { textContent: r.symbol }), el('small', { textContent: fmt(r.price) })), chgPill(r.change), r.value != null ? el('small', { className: 'sv' }, money(r.value)) : '');
+// کارت با چند زبانهٔ قابل‌تعویض
+function tabCard(title, tabs) {
+  const body = el('div', { className: 'srows' }), bar = el('div', { className: 'chips seg' });
+  const show = i => { body.replaceChildren(...(tabs[i][1].length ? tabs[i][1].map(symRow) : [el('div', { className: 'empty' }, 'داده‌ای نیست.')])); [...bar.children].forEach((b, j) => b.classList.toggle('on', j === i)); };
+  tabs.forEach(([t], i) => bar.append(el('button', { type: 'button', textContent: t, onclick: () => show(i) }))); show(0);
+  return card(title, bar, body);
+}
+const statusPill = (t, c) => el('span', { className: 'pill ' + c, textContent: t });
+function indicatorRows(m) {
+  const rsi = m.rsi == null ? null : m.rsi < 30 ? ['اشباع فروش', 'good'] : m.rsi > 70 ? ['اشباع خرید', 'bad'] : ['خنثی', ''],
+    vol = m.volRatio == null ? null : m.volRatio >= 1.5 ? ['قوی', 'good'] : m.volRatio < 0.7 ? ['ضعیف', 'bad'] : ['خنثی', ''],
+    pw = m.power == null ? null : m.power >= 1.2 ? ['قوی', 'good'] : m.power < 0.8 ? ['ضعیف', 'bad'] : ['خنثی', ''],
+    tr = m.sma20 && m.sma50 ? (m.price > m.sma20 && m.sma20 > m.sma50 ? ['صعودی', 'good'] : m.price < m.sma20 && m.sma20 < m.sma50 ? ['نزولی', 'bad'] : ['خنثی', '']) : null;
+  return el('div', { className: 'irows' }, [['RSI', fmt(m.rsi), rsi], ['روند (قیمت و میانگین‌ها)', `${fmt(m.sma20)} / ${fmt(m.sma50)}`, tr], ['حجم نسبت به ۲۰ روز', fmt(m.volRatio), vol], ['قدرت خریدار', fmt(m.power), pw]]
+    .map(([n, v, st]) => el('div', { className: 'irow' }, el('span', { textContent: n }), el('b', { textContent: v }), st ? statusPill(st[0], st[1]) : el('span'))));
+}
+
 function chart(m) {
   const c = m.candles, W = 900, H = 280, P = 10, lo = Math.min(...c.map(k => k[3]), m.support ?? Infinity), hi = Math.max(...c.map(k => k[2]), m.resistance ?? 0);
   const x = i => P + i / (c.length - 1) * (W - 2 * P), y = v => H - P - (v - lo) / ((hi - lo) || 1) * (H - 2 * P), s = svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none' });
@@ -89,7 +121,7 @@ async function home() {
   out.push(el('div', { className: 'hero' }, chartCard(h.charts), card('نقشه بازار (اندازه = ارزش معاملات، رنگ = تغییر قیمت)', h.heat.length ? heatmap(h.heat) : el('div', { className: 'empty' }, 'داده بازار هنوز نیامده.'))));
   const tbl = rows => table(['نماد', 'قیمت', 'تغییر ٪', 'ارزش (میلیارد تومان)'], rows.map(r => [symLink(r), fmt(r.price), signed(r.change), money(r.value)]));
   out.push(card('نیاز به توجه', h.alerts.length ? h.alerts.map(a => el('div', { className: 'alert ' + a.level }, el('b', {}, a.title), a.text, ' ', a.ins ? btn('تحلیل', () => go('symbol', 'ins=' + a.ins + '&symbol=' + encodeURIComponent(a.title.split(':')[0]))) : null)) : el('div', { className: 'empty' }, 'فعلاً هشداری نیست. نمادها را به دیده‌بان یا پرتفوی اضافه کنید تا زیر نظر بگیرم.')));
-  out.push(el('div', { className: 'grid2' }, card('بیشترین رشد (نقدشونده)', tbl(h.gainers)), card('بیشترین ریزش (نقدشونده)', tbl(h.losers)), card('بیشترین ارزش معاملات', tbl(h.topValue)),
+  out.push(el('div', { className: 'grid2' }, tabCard('بیشترین‌ها', [['رشد', h.gainers], ['ریزش', h.losers], ['ارزش معاملات', h.topValue]]),
     card('صنعت‌های قوی و ضعیف', table(['صنعت', 'تغییر ٪'], [...h.sectorsUp, ...h.sectorsDown].map(s => [s.sector, signed(s.change)]), 'برای محاسبه صنعت‌ها دادهٔ بیشتری لازم است.')),
     card('طلا و ارز', h.rates.items.length ? el('div', { className: 'rgrid' }, h.rates.items.filter(r => ['price_dollar_rl', 'price_eur', 'geram18', 'sekee', 'ons'].includes(r.key)).map(r => rateTile(r, true))) : el('div', { className: 'empty' }, 'نرخ‌ها هنوز نیامده؛ وضعیت در تنظیمات.'), btn('کیوسک طلا و ارز', () => go('rates'))),
     card('آخرین اخبار', ...(tg.length ? [...tg.map(postCard), btn('همه اخبار', () => go('news'))] : [el('div', { className: 'empty' }, 'هنوز خبری دریافت نشده.')])),
@@ -141,7 +173,8 @@ async function symbol() {
       const navCard = fund ? card('NAV صندوق', fund.ok ? el('div', {}, el('div', { className: 'row' }, el('b', { textContent: `NAV ابطال ${fund.redeem / 10}` }), el('small', { textContent: ` تومان — صدور ${fund.issue ? fund.issue / 10 : '—'}` })), el('p', { className: fund.premium > 0 ? 'hint up' : 'hint dn', textContent: fund.premium == null ? '' : `قیمت بازار ${Math.abs(fund.premium).toFixed(2)}٪ ${fund.premium > 0 ? 'بالاتر از' : 'پایین‌تر از'} NAV ابطال` }), el('p', { className: 'hint', textContent: `زمان اعلام ${fund.date} ${fund.time} — مصرف امروز ${fund.quota} از ۲۰` })) : el('p', { className: 'hint', textContent: fund.error })) : '';
       $t.textContent = m.symbol; $s.textContent = `${m.name} — آخرین کندل: ${m.day}`;
       const st = m.state.includes('فروش') ? 'bad' : m.state.includes('خرید') ? 'good' : '';
-      out.push(el('div', { className: 'tiles' }, tile('قیمت', fmt(m.price)), tile('تغییر ٪', signed(m.change)), tile('وضعیت', m.state), tile('امتیاز خرید', fmt(m.buyScore) + ' از ۵'), tile('سود به ریسک', m.risk == null ? '—' : fmt(m.risk))),
+      out.push(el('div', { className: 'symhead' }, el('div', {}, el('b', { className: 'big', textContent: fmt(m.price) }), chgPill(m.change)), el('small', { textContent: 'ریال' })),
+        el('div', { className: 'grid2' }, card('امتیاز خرید', gauge(m.buyScore, 5, m.state), el('p', { className: 'hint', textContent: m.risk == null ? '' : `سود به ریسک: ${fmt(m.risk)}` })), card('وضعیت اندیکاتورها', indicatorRows(m))),
         card('نظر تحلیلگر', el('div', {}, pill(m.state, st)), m.text.length ? list(m.text) : el('p', {}, 'سطح معتبری پیدا نشد.'), chart(m),
           el('div', { className: 'row' }, w.some(x => x.ins === ins) ? btn('حذف از دیده‌بان', async () => { await api('watch?ins=' + ins, { method: 'DELETE' }); route(); }) : btn('افزودن به دیده‌بان', async () => { await api('watch', { body: { ins, symbol: m.symbol, name: m.name } }); msg('اضافه شد'); route(); }),
             btn('ثبت خرید', () => go('portfolio', 'ins=' + ins + '&symbol=' + encodeURIComponent(m.symbol) + '&price=' + m.price)))),
@@ -332,7 +365,7 @@ async function trendCards() {
   const t = await api('trend'), out = [];
   const items = t.positions.filter(p => p.trend);
   out.push(card('سلامت روند پوزیشن‌ها', el('p', { className: 'hint' }, 'سه سیگنال: خروج پول از گروه، افت ارزش معاملات سهم، و ضعف قیمت. با دو سیگنال، پلهٔ اول سیو سود پیشنهاد می‌شود؛ با سه سیگنال یا حد ضرر، پلهٔ دوم. تصمیم همیشه با خودت است و درصدها در تنظیمات قابل تغییرند.'),
-    items.length ? el('div', {}, items.map(p => el('div', { className: 'tr' }, el('div', { className: 'trh' }, symLink(p.symbol, p.ins ?? p.key), pill(p.trend.label, STATE_CLS[p.trend.state]), p.trend.avail ? el('small', {}, `${fmt(p.trend.active)} از ${fmt(p.trend.avail)} سیگنال`) : ''),
+    items.length ? el('div', {}, items.map(p => el('div', { className: 'tr' }, el('div', { className: 'trh' }, p.trend.avail ? gauge(Math.round((p.trend.avail - p.trend.active) / p.trend.avail * 50) / 10, 5, 'سلامت') : '', el('div', { className: 'trt' }, symLink(p.symbol, p.ins ?? p.key), pill(p.trend.label, STATE_CLS[p.trend.state]), p.trend.avail ? el('small', {}, `${fmt(p.trend.active)} از ${fmt(p.trend.avail)} سیگنال`) : '')),
       p.trend.signals.length ? el('ul', { className: 'l sg' }, p.trend.signals.map(g => el('li', { className: g.on === true ? 'on' : '' }, (g.on === true ? '⚠ ' : g.on === false ? '✓ ' : '؟ ') + g.title + ' — ' + g.text))) : '',
       p.trend.suggest ? el('div', { className: 'alert ' + (p.trend.suggest.step ? 'warn' : '') }, p.trend.suggest.text, p.trend.suggest.fee ? el('small', {}, ` کارمزد تقریبی این فروش: ${fmt(Math.round(p.trend.suggest.fee / 10))} تومان.`) : '') : ''))) : el('div', { className: 'empty' }, 'موجودی باز ندارید.')));
   if (t.candidates.length) out.push(card('مقایسهٔ عوض‌کردن', el('p', { className: 'hint' }, `سهم‌های تازه‌شروعی که از میانگین ۲۰ روزه بالا آمده‌اند، هنوز خیلی نرفته‌اند و پول گروهشان خارج نمی‌شود. هزینهٔ فروش و خرید دوباره حدود ${fmt(t.feePct * 2)}٪ است؛ کاندیدا باید بیش از این رشد کند تا عوض‌کردن بیارزد.`),

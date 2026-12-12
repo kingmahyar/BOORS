@@ -1,5 +1,5 @@
 // سرویس‌ورکر: پوسته برنامه آفلاین باز می‌شود و آخرین پاسخ هر صفحه داده در دستگاه می‌ماند
-const V = 'by-v2.1', SHELL = ['/', '/app.js', '/ui.js', '/style.css', '/lib/core.js', '/manifest.webmanifest', '/icon-192.png', '/cover.js'];
+const V = 'by-v2.3', SHELL = ['/', '/app.js', '/ui.js', '/style.css', '/theme2.css', '/lib/core.js', '/manifest.webmanifest', '/icon-192.png', '/cover.js'];
 const SKIP = /^\/api\/(backup|backups|config|restore|import)/; // داده حساس یا حجیم در حافظه پنهان نمی‌رود
 addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => skipWaiting())); });
 addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => clients.claim())); });
