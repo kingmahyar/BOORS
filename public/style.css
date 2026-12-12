@@ -119,3 +119,13 @@ html{-webkit-text-size-adjust:100%}body{-webkit-tap-highlight-color:transparent}
 @keyframes cvbeat{0%,100%{transform:scale(1)}50%{transform:scale(1.22)}}
 @media (prefers-reduced-motion:reduce){.art .line{animation:none;stroke-dashoffset:0}.art .bars rect,.art .dot{animation:none;opacity:1}.cv-heart{animation:none}}
 html.cv-open,html.cv-open body{overflow:hidden}
+
+/* صنایع و سلامت روند */
+.seclist{display:grid;gap:8px}.secrow{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.secrow>summary{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;cursor:pointer;list-style:none}
+.secrow>summary::-webkit-details-marker{display:none}.secname{font-weight:700}.secval{font-weight:700;text-align:left;direction:ltr}
+.secflow{grid-column:1}.secrow .mini{grid-column:2;grid-row:2;width:76px;height:26px;justify-self:end}
+.secdet{margin-top:8px}.tr{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--card)}
+.trh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.sg{margin:4px 0}.sg li.on{color:var(--dn);font-weight:600}
+.chips .pc.up{color:var(--up)}.chips .pc.dn{color:var(--dn)}
+.seclist,.secrow{min-width:0;max-width:100%}.secrow{overflow:hidden}.secrow>summary{grid-template-columns:minmax(0,1fr) auto}.secdet{max-width:100%;overflow-x:auto}.secval{grid-column:2;grid-row:1}
