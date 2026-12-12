@@ -10,6 +10,7 @@ import { sectorTable, sectorHistory, flowState, candidates, trendOutcomes } from
 import { metrics } from './lib/analysis.js';
 import { tseSearch } from './lib/fetchers.js';
 import { apply, FILTERS } from './lib/screen.js';
+import { FIELDS, FLAGS, PRESETS, clean as cleanScreen, run as runScreen } from './lib/screener.js';
 import { shortlist, evaluate, simulate, backtest, realTrades, RULES } from './lib/engine.js';
 import { validChannel } from './lib/telegram.js';
 import { detectTags, flat, feedList, validFeed } from './lib/rss.js';
@@ -18,7 +19,7 @@ import { readTable } from './lib/xlsx.js';
 import { detect, detectSummary, parseSummary, detectLedger, parseLedger, parseTrades, parseHoldings } from './lib/importer.js';
 import { behavior, summaryReport } from './lib/behavior.js';
 import { tehran } from './lib/time.js';
-import { fetchNav, navQuota } from './lib/brs.js';
+import { fetchNav, fetchAssembly, fetchCodal, navQuota } from './lib/brs.js';
 import crypto from 'node:crypto';
 import { runBackup, restore, listBackups, backupPath } from './lib/backup.js';
 
@@ -142,14 +143,18 @@ function performance() {
   return { rules: RULES, symbols: per.length, train: sum(all.n, all.w, all.s, all.d), test: sum(all.nt, all.wt, all.st, all.dt),
     forward: { total: fw.length, older: sigAll.length - fwList.length, open: fw.filter(x => x.status === 'open').length, openAvg: (o => o.length ? o.reduce((a, x) => a + x.ret, 0) / o.length : null)(fw.filter(x => x.status === 'open')), days: done.length ? done.reduce((a, x) => a + x.days, 0) / done.length : null, closed: done.length, win: done.length ? done.filter(x => x.ret > 0).length / done.length * 100 : null, avg: done.length ? done.reduce((s, x) => s + x.ret, 0) / done.length : null, recent: fw.slice(-15).reverse() },
     real: { n: real.length, win: real.length ? real.filter(x => x.ret > 0).length / real.length * 100 : null, avg: real.length ? real.reduce((s, x) => s + x.ret, 0) / real.length : null,
-      byVerdict: Object.entries(Object.groupBy(real, x => x.signal)).map(([k, v]) => ({ verdict: k, n: v.length, avg: v.reduce((s, x) => s + x.ret, 0) / v.length })) }, per };
+      byVerdict: Object.entries(real.reduce((m, x) => { (m[x.signal] ??= []).push(x); return m; }, {})).map(([k, v]) => ({ verdict: k, n: v.length, avg: v.reduce((s, x) => s + x.ret, 0) / v.length })) }, per };
 }
 
 const routes = {
   'GET /api/home': () => home(),
   'GET /api/market': (_, u) => { const f = u.searchParams.get('filter') || 'all', m = read('market', { rows: [] }); if (f !== 'short' && !FILTERS[f]) throw new Error('فیلتر نامعتبر');
-    const rows = f === 'short' ? shortlist(m.rows) : apply(m.rows, f); const q = u.searchParams.get('q'); return { day: m.day, at: m.at, total: m.rows.length, filters: Object.fromEntries(Object.entries(FILTERS).map(([k, v]) => [k, v[0]])), rows: (q ? rows.filter(r => r.symbol.includes(q) || r.name.includes(q)) : rows).slice(0, 200) }; },
-  'GET /api/search': async (_, u) => { const q = (u.searchParams.get('q') || '').trim(); if (q.length < 2) return []; const m = read('market', { rows: [] }).rows.filter(r => r.symbol.includes(q) || r.name.includes(q)).slice(0, 12).map(r => ({ ins: r.id, symbol: r.symbol, name: r.name }));
+    const rows = f === 'short' ? shortlist(m.rows) : apply(m.rows, f); const q = u.searchParams.get('q'); return { day: m.day, at: m.at, total: m.rows.length, filters: Object.fromEntries(Object.entries(FILTERS).map(([k, v]) => [k, v[0]])), rows: (q ? rows.filter(r => r.symbol.includes(q) || (r.name ?? '').includes(q)) : rows).slice(0, 200) }; },
+  'GET /api/screener': () => { const m = read('market', { rows: [] }); return { day: m.day, total: m.rows.length, sectors: [...new Set(m.rows.map(r => r.sector))].sort((a, b) => a.localeCompare(b, 'fa')), fields: Object.fromEntries(Object.entries(FIELDS).map(([k, v]) => [k, { label: v.label, unit: v.unit }])), flags: FLAGS, presets: PRESETS, saved: read('screens', []) }; },
+  'POST /api/screener/run': async req => { const m = read('market', { rows: [] }), r = runScreen(m.rows, await json(req)); return { day: m.day, total: r.total, rows: r.rows.map(x => ({ id: x.id, symbol: x.symbol, name: x.name, sector: x.sector, price: x.price, change: x.change, value: x.value, money: x.money, power: x.power, volRatio: x.volRatio, pe: x.pe })) }; },
+  'POST /api/screener/save': async req => { const b = await json(req), name = String(b.name ?? '').trim().slice(0, 40); if (!name) throw new Error('نام لازم است'); const list = read('screens', []); if (list.length >= 20) throw new Error('حداکثر ۲۰ غربال ذخیره می‌شود'); write('screens', [...list, { id: crypto.randomUUID(), name, ...cleanScreen(b) }]); return { ok: true }; },
+  'DELETE /api/screener/save': (_, u) => { write('screens', read('screens', []).filter(x => x.id !== u.searchParams.get('id'))); return { ok: true }; },
+  'GET /api/search': async (_, u) => { const q = (u.searchParams.get('q') || '').trim(); if (q.length < 2) return []; const m = read('market', { rows: [] }).rows.filter(r => r.symbol.includes(q) || (r.name ?? '').includes(q)).slice(0, 12).map(r => ({ ins: r.id, symbol: r.symbol, name: r.name }));
     if (m.length) return m; return (await tseSearch(q)).slice(0, 12); },
   'GET /api/symbol': async (_, u) => { const ins = u.searchParams.get('ins'); if (!/^\d+$/.test(ins ?? '')) throw new Error('شناسه نامعتبر'); let it = symbolItem(ins);
     if (!it || Date.now() - it.updated > 6 * 3600e3) { const r = read('market', { rows: [] }).rows.find(x => x.id === ins); try { it = await loadSymbol(ins, r?.symbol ?? u.searchParams.get('symbol') ?? ins, r?.name ?? ''); } catch (e) { if (!it) throw e; } }
@@ -202,6 +207,18 @@ const routes = {
       const n = await fetchNav(cfg.brsUrl, me.symbol), price = me.price;
       return { ok: true, ...n, price, premium: price && n.redeem ? (price / n.redeem - 1) * 100 : null, quota: navQuota().Nav ?? 0 };
     } catch (e) { return { ok: false, error: String(e.message).slice(0, 200) }; }
+  },
+  'GET /api/assembly': async (_r, u) => {
+    const ins = u.searchParams.get('ins') ?? '', cfg = config(), me = read('market', { rows: [] }).rows.find(r => r.id === ins);
+    if (!cfg.brsUrl) return { ok: false, error: 'کلید BrsApi در تنظیمات وارد نشده است' };
+    if (!me) return { ok: false, error: 'نماد در بازار امروز پیدا نشد' };
+    try { return { ok: true, ...(await fetchAssembly(cfg.brsUrl, me.symbol)), quota: navQuota().Symbol ?? 0 }; } catch (e) { return { ok: false, error: String(e.message).slice(0, 200) }; }
+  },
+  'GET /api/codal': async (_r, u) => {
+    const ins = u.searchParams.get('ins') ?? '', cfg = config(), me = read('market', { rows: [] }).rows.find(r => r.id === ins);
+    if (!cfg.brsUrl) return { ok: false, error: 'کلید BrsApi در تنظیمات وارد نشده است' };
+    if (!me) return { ok: false, error: 'نماد در بازار امروز پیدا نشد' };
+    try { return { ok: true, ...(await fetchCodal(cfg.brsUrl, me.symbol)) }; } catch (e) { return { ok: false, error: String(e.message).slice(0, 200) }; }
   },
   'GET /api/trend': () => {
     const pos = positions(), rows = read('market', { rows: [] }).rows, held = new Set(pos.flatMap(p => [p.key, p.ins])), cfg = config();

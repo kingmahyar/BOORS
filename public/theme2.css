@@ -37,3 +37,25 @@ th{background:#f6f9fe}tbody tr:hover{background:#f6f9fe}
   .symhead .big{font-size:28px}.srow{padding:11px 2px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.pcard{display:grid;gap:4px;text-align:right;border:1px solid var(--line);background:#f8fbff;border-radius:14px;padding:12px 14px}
+.pcard small{color:var(--mut);line-height:1.5}.pcard.on{background:var(--soft);border-color:var(--acc)}.pcard.on b{color:var(--acc)}
+.cond{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.9fr) auto;gap:6px;margin:8px 0}.cond select,.cond input{min-width:0;width:100%}
+.x{border:0;background:#fde8e6;color:var(--dn);border-radius:10px;min-width:34px;font-size:18px}
+.savedchip{display:inline-flex;gap:2px}.savedchip .x{background:#eaf0f8;color:var(--mut);border-radius:999px}
+.srow.big{grid-template-columns:1fr auto;grid-template-areas:"n c" "m m"}.srow.big .sn{grid-area:n}.srow.big .cp{grid-area:c}
+.srow.big .sm{grid-area:m;display:flex;flex-wrap:wrap;gap:4px 14px}
+details>summary{font-weight:700}
+@media(max-width:420px){.cond{grid-template-columns:1fr 1fr auto}.cond select:first-child{grid-column:1/-1}}
+@media(max-width:760px){.pgrid{grid-template-columns:1fr 1fr;gap:8px}.pcard{padding:10px 11px;gap:2px}.pcard b{font-size:14px}.pcard small{font-size:11.5px;line-height:1.45}}
+
+.dv{display:inline-flex;align-items:center;gap:8px;direction:ltr;min-width:0}
+.dvt{position:relative;display:block;width:96px;height:10px;border-radius:5px;background:#eef2f8;flex:none}
+.dvt::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:#7a889c;border-radius:1px}
+.dvb{position:absolute;top:0;bottom:0;display:block;border-radius:5px;background:#c6cdd8}
+.dvb.up{left:50%;background:var(--up)}.dvb.dn{right:50%;background:var(--dn)}
+.dv b{font-size:12.5px;min-width:56px;text-align:left;color:var(--mut)}.dv b.up{color:var(--up)}.dv b.dn{color:var(--dn)}
+.dvrow{grid-template-columns:1fr auto}.secval .dvt{width:70px}
+.dvs{display:inline-flex;align-items:center;gap:6px}
+.asm{display:grid;gap:3px;padding:10px 0;border-bottom:1px solid var(--line)}.asm:last-child{border-bottom:0}.asm small{color:var(--mut)}
