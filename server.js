@@ -4,9 +4,9 @@ import path from 'node:path';
 import { ROOT, DIR, read, write } from './lib/store.js';
 import { canNotify, send as send_, outbox } from './lib/notify.js';
 import { monitorInfo, applyHolidays, parseHolidays } from './lib/monitor.js';
-import { refreshMarket, refreshIndices, refreshNotices, refreshTelegram, refreshFeeds, refreshRates, refreshSymbols, loadSymbol, symbolItem, config, DEFAULT_CONFIG, startScheduler, trackedList } from './lib/jobs.js';
+import { refreshMarket, refreshIndices, refreshNotices, refreshTelegram, refreshSocial, refreshFeeds, refreshRates, refreshSymbols, loadSymbol, symbolItem, config, DEFAULT_CONFIG, startScheduler, trackedList } from './lib/jobs.js';
 import { home, positions } from './lib/home.js';
-import { sectorTable, sectorHistory, flowState, candidates, trendOutcomes } from './lib/flow.js';
+import { sectorTable, flowBoard, sectorHistory, flowState, candidates, trendOutcomes } from './lib/flow.js';
 import { metrics } from './lib/analysis.js';
 import { tseSearch } from './lib/fetchers.js';
 import { apply, FILTERS } from './lib/screen.js';
@@ -19,6 +19,7 @@ import { readTable } from './lib/xlsx.js';
 import { detect, detectSummary, parseSummary, detectLedger, parseLedger, parseTrades, parseHoldings } from './lib/importer.js';
 import { behavior, summaryReport } from './lib/behavior.js';
 import { tehran } from './lib/time.js';
+import { fundBoard } from './lib/funds.js';
 import { fetchNav, fetchAssembly, fetchCodal, navQuota } from './lib/brs.js';
 import crypto from 'node:crypto';
 import { runBackup, restore, listBackups, backupPath } from './lib/backup.js';
@@ -49,6 +50,8 @@ function news(u) {
     ...read('rss', []).map(p => ({ id: p.id, src: p.src, at: p.at, title: p.title, text: p.text, link: p.link, tags: detectTags(p.title + ' ' + p.text, bySym), cats: p.cats })),
     ...read('notices', []).map(n => ({ id: 'k:' + n.id, src: 'کمان‌دار', at: n.at, title: n.title, text: n.text === n.title ? '' : n.text.slice(0, 500), link: '',
       tags: n.symbols.map(s => ({ tag: s, ins: bySym.get(flat(s))?.id ?? null, symbol: bySym.get(flat(s))?.symbol ?? null })) })),
+    ...read('social', []).map(p => ({ id: p.id, src: p.official ? 'کمان‌دار (رسمی)' : 'شبکه کمان‌دار', at: p.at, title: p.text.split('\n').find(l => l.trim())?.slice(0, 160) ?? '', text: p.text, link: '', by: p.by, likes: p.likes, comments: p.comments, official: p.official,
+      tags: [...new Map([...p.cash.map(c => ({ tag: c, ins: bySym.get(flat(c))?.id ?? null, symbol: bySym.get(flat(c))?.symbol ?? null })), ...detectTags(p.text, bySym)].map(t => [flat(t.tag), t])).values()] })),
     ...read('tg', []).map(p => ({ id: p.id, src: 'تلگرام ' + p.ch, at: p.at, title: p.text.split('\n')[0].slice(0, 160), text: p.text, link: 'https://t.me/' + p.id, tags: detectTags(p.text, bySym) })),
   ];
   return all.sort((a, b) => b.at.localeCompare(a.at)).filter(p => (!want || p.tags.some(t => flat(t.tag) === want)) && (!tag || p.tags.some(t => flat(t.tag) === flat(tag)))).slice(0, lim);
@@ -161,6 +164,7 @@ const routes = {
     return metrics(it); },
   'GET /api/compare': (_, u) => compare(u.searchParams.get('a'), u.searchParams.get('b')),
   'GET /api/news': (_, u) => news(u),
+  'GET /api/social/trends': () => read('socialTrends', { list: [] }),
   'GET /api/rates': () => { const r = read('rates', { items: [] }), h = read('ratesHist', {}); return { at: r.at ?? null, items: r.items.map(i => ({ ...i, spark: (h[i.key] ?? []).slice(-60).map(x => x[1]) })) }; },
   'POST /api/import/upload': async (req, u) => { const kind = u.searchParams.get('kind'); if (!['trades', 'holdings'].includes(kind)) throw new Error('نوع نامعتبر');
     const sheets = readTable(await body(req, 15e6), u.searchParams.get('name') ?? '').filter(x => x.rows.length), token = crypto.randomUUID(); if (!sheets.length) throw new Error('فایل داده‌ای ندارد');
@@ -185,8 +189,8 @@ const routes = {
   'DELETE /api/tx': (_, u) => { const id = u.searchParams.get('id'), rest = read('txs', []).filter(t => t.id !== id); if (portfolio(rest).errors.length) throw new Error('حذف این معامله باعث ناسازگاری فروش‌های بعدی می‌شود'); write('txs', rest); return { ok: true }; },
   'POST /api/stop': async req => { const b = await json(req); if (!/^(\d+|x:\S{1,40})$/.test(b.key ?? '')) throw new Error('نامعتبر'); const s = read('stops', {}); s[b.key] = { ...s[b.key], stop: num(b.stop) || undefined, target: num(b.target) || undefined }; write('stops', s); return { ok: true }; },
   'GET /api/performance': () => performance(),
-  'POST /api/refresh': async (_, u) => { const w = u.searchParams.get('what'), f = { market: refreshMarket, indices: refreshIndices, notices: refreshNotices, telegram: refreshTelegram, feeds: refreshFeeds, rates: refreshRates, symbols: () => refreshSymbols(true) }[w];
-    if (!f) { for (const x of [refreshMarket, refreshIndices, refreshNotices, refreshFeeds, refreshRates, refreshTelegram]) await x(); await refreshSymbols(true); } else await f(); return read('status', {}); },
+  'POST /api/refresh': async (_, u) => { const w = u.searchParams.get('what'), f = { market: refreshMarket, indices: refreshIndices, notices: refreshNotices, telegram: refreshTelegram, social: refreshSocial, feeds: refreshFeeds, rates: refreshRates, symbols: () => refreshSymbols(true) }[w];
+    if (!f) { for (const x of [refreshMarket, refreshIndices, refreshNotices, refreshFeeds, refreshRates, refreshSocial, refreshTelegram]) await x(); await refreshSymbols(true); } else await f(); return read('status', {}); },
   'POST /api/notify/test': () => ({ ok: send_({ id: 1, title: 'بورس‌یار', text: 'اعلان آزمایشی: اگر این را می‌بینید، هشدارهای حد ضرر و سیگنال فروش به همین شکل می‌رسند.', high: false }), canNotify: canNotify() }),
   'GET /api/outbox': (_r, u) => outbox(Number(u.searchParams.get('after')) || 0),
   'GET /api/sectors': () => sectorTable(read('market', { rows: [] }).rows),
@@ -220,6 +224,19 @@ const routes = {
     if (!me) return { ok: false, error: 'نماد در بازار امروز پیدا نشد' };
     try { return { ok: true, ...(await fetchCodal(cfg.brsUrl, me.symbol)) }; } catch (e) { return { ok: false, error: String(e.message).slice(0, 200) }; }
   },
+  'GET /api/overview': () => {
+    const m = read('market', { rows: [], day: null }), idx = read('indices', { list: [] }), hist = read('indicesHist', {}), days = Object.keys(hist).sort(), stocks = m.rows.filter(r => !r.sector.includes('صندوق') && r.value > 0);
+    const MAIN = ['32097828799138957', '5798407779416661', '49579049405614711'], edges = [-4.5, -3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5, 4.5], bins = Array(edges.length + 1).fill(0);
+    for (const r of stocks) { if (!Number.isFinite(r.change)) continue; let i = edges.findIndex(e => r.change < e); bins[i < 0 ? edges.length : i]++; }
+    const withMoney = stocks.filter(r => r.money != null);
+    return { day: m.day, histDays: days.length, bins, up: stocks.filter(r => r.change > 0).length, down: stocks.filter(r => r.change < 0).length, flat: stocks.filter(r => r.change === 0).length,
+      buyQueues: stocks.filter(r => r.buyQueue).length, sellQueues: stocks.filter(r => r.sellQueue).length, hasQueues: stocks.some(r => r.buyQueue || r.sellQueue),
+      value: stocks.reduce((a, r) => a + r.value, 0), money: withMoney.length ? withMoney.reduce((a, r) => a + r.money, 0) : null,
+      indices: idx.list.map(x => ({ code: x.code, name: x.name, value: x.value, change: x.change, main: MAIN.includes(x.code) || /^شاخص (کل|هم.?وزن)/.test(x.name) || /فرابورس/.test(x.name), series: days.slice(-120).map(d => ({ day: d, v: hist[d]?.[x.code] })).filter(p => p.v != null) }))
+        .sort((a, b) => (b.main - a.main)).slice(0, 24) };
+  },
+  'GET /api/flowboard': (_r, u) => { const r = u.searchParams.get('range') ?? 'today'; return flowBoard(read('market', { rows: [] }).rows, r === 'today' ? 'today' : Math.min(60, Math.max(1, parseInt(r, 10) || 5))); },
+  'GET /api/funds': () => ({ day: read('market', { rows: [] }).day ?? null, ...fundBoard(read('market', { rows: [] }).rows) }),
   'GET /api/trend': () => {
     const pos = positions(), rows = read('market', { rows: [] }).rows, held = new Set(pos.flatMap(p => [p.key, p.ins])), cfg = config();
     const weak = pos.some(p => p.trend?.state === 'weak' || p.trend?.state === 'broken');

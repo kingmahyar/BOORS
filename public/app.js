@@ -1,7 +1,7 @@
 import { el, fmt, signed, money, table, card, btn, tile, field, msg } from '/ui.js';
 const api = async (p, o = {}) => { const r = await fetch('/api/' + p, { method: o.method ?? (o.body || o.raw ? 'POST' : 'GET'), body: o.raw ?? (o.body ? JSON.stringify(o.body) : undefined) }); const j = await r.json().catch(() => ({})); staleBanner(r.headers.get('x-by-cache')); if (r.status === 401) { location.reload(); throw new Error('ورود لازم است'); } if (!r.ok) throw new Error(j.error ?? 'خطا ' + r.status); return j; };
 const view = document.querySelector('#view'), $t = document.querySelector('#title'), $s = document.querySelector('#sub');
-const PAGES = [['home', 'خانه'], ['rates', 'طلا و ارز'], ['market', 'بازار'], ['screener', 'غربالگر'], ['sectors', 'صنایع'], ['symbol', 'تحلیل نماد'], ['news', 'اخبار'], ['compare', 'مقایسه'], ['portfolio', 'پرتفوی'], ['import', 'بارگذاری اکسل'], ['behavior', 'تحلیل رفتار'], ['perf', 'عملکرد'], ['settings', 'تنظیمات']];
+const PAGES = [['home', 'خانه'], ['rates', 'طلا و ارز'], ['market', 'بازار'], ['funds', 'صندوق‌ها'], ['screener', 'غربالگر'], ['sectors', 'صنایع'], ['symbol', 'تحلیل نماد'], ['news', 'اخبار'], ['compare', 'مقایسه'], ['portfolio', 'پرتفوی'], ['import', 'بارگذاری اکسل'], ['behavior', 'تحلیل رفتار'], ['perf', 'عملکرد'], ['settings', 'تنظیمات']];
 const nav = document.querySelector('#nav');
 const tmn = (v, colored) => v == null ? '—' : colored ? signed(Math.round(v / 10)) : fmt(Math.round(v / 10));
 const signedText = v => (v >= 0 ? '+' : '−') + fmt(Math.abs(v));
@@ -64,15 +64,22 @@ function chart(m) {
   return s;
 }
 
-const postCard = p => el('div', { className: 'alert news' }, el('div', {}, pill(p.src), el('small', {}, ' ' + (d => d.toLocaleDateString('fa-IR') + ' ' + d.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }))(new Date(p.at)))),
+const postCard = p => el('div', { className: 'alert news' + (p.official ? ' good' : '') }, el('div', {}, pill(p.src), p.by && !p.official ? el('small', { textContent: ' ' + p.by + ' ·' }) : '', el('small', {}, ' ' + (d => d.toLocaleDateString('fa-IR') + ' ' + d.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }))(new Date(p.at)))),
   p.link ? el('a', { href: p.link, target: '_blank', rel: 'noopener noreferrer', className: 'ntitle', textContent: p.title }) : el('b', { className: 'ntitle', textContent: p.title }),
-  p.text ? el('div', { className: 'ptext', textContent: p.text.length > 280 ? p.text.slice(0, 280) + '…' : p.text }) : '',
+  (b => b ? el('div', { className: 'ptext', textContent: b.length > 280 ? b.slice(0, 280) + '…' : b }) : '')(p.text?.startsWith(p.title) ? p.text.slice(p.title.length).trim() : p.text !== p.title ? p.text : ''),
+  p.likes || p.comments ? el('small', { className: 'hint', textContent: `♥ ${fmt(p.likes ?? 0)}   💬 ${fmt(p.comments ?? 0)}` }) : '',
   el('div', { className: 'chips' }, p.tags.map(t => t.ins ? el('button', { type: 'button', className: 'tag on', textContent: '#' + t.symbol, title: 'صفحه نماد', onclick: () => go('symbol', 'ins=' + t.ins + '&symbol=' + encodeURIComponent(t.symbol)) })
     : el('button', { type: 'button', className: 'tag', textContent: '#' + t.tag, title: 'فقط خبرهای این هشتگ', onclick: () => go('news', 'tag=' + encodeURIComponent(t.tag)) }))));
 async function news() {
-  const tag = new URLSearchParams(location.hash.split('?')[1] ?? '').get('tag'), l = await api('news?limit=60' + (tag ? '&tag=' + encodeURIComponent(tag) : ''));
-  $t.textContent = tag ? 'اخبار #' + tag : 'آخرین اخبار'; $s.textContent = 'از فیدهای خبری و پیام‌های کمان‌دار. هشتگ سبز = نماد شناخته‌شده؛ با کلیک به صفحه همان نماد می‌روید. تشخیص نماد خودکار است و ممکن است گاهی اشتباه باشد.';
-  view.replaceChildren(tag ? btn('همه اخبار', () => go('news')) : '', ...(l.length ? l.map(postCard) : [el('div', { className: 'empty' }, 'خبری نیست. وضعیت منابع در صفحه خانه و تنظیمات دیده می‌شود.')]));
+  const qs = new URLSearchParams(location.hash.split('?')[1] ?? ''), tag = qs.get('tag'), l = await api('news?limit=100' + (tag ? '&tag=' + encodeURIComponent(tag) : '')), tr = await api('social/trends').catch(() => ({ list: [] }));
+  $t.textContent = tag ? 'اخبار #' + tag : 'آخرین اخبار'; $s.textContent = 'از فیدهای خبری، پیام‌ها و شبکهٔ اجتماعی کمان‌دار. پست‌های شبکه نوشتهٔ کاربران است و ممکن است نادرست یا تبلیغاتی باشد. تشخیص نماد خودکار است و گاهی اشتباه می‌کند.';
+  const F = { all: ['همه', () => true], off: ['رسمی', p => p.official || p.src === 'کمان‌دار'], net: ['شبکه کمان‌دار', p => p.src === 'شبکه کمان‌دار'], rss: ['خبرگزاری و تلگرام', p => !/کمان‌دار/.test(p.src)] };
+  let cur = 'all'; const bar = el('div', { className: 'chips seg' }), box = el('div', {});
+  const draw = () => { [...bar.children].forEach((b, i) => b.classList.toggle('on', Object.keys(F)[i] === cur)); const L = l.filter(F[cur][1]);
+    box.replaceChildren(...(L.length ? L.map(postCard) : [el('div', { className: 'empty' }, 'خبری در این بخش نیست. وضعیت منابع در تنظیمات دیده می‌شود.')])); };
+  Object.entries(F).forEach(([k, v]) => bar.append(el('button', { type: 'button', textContent: v[0], onclick: () => { cur = k; draw(); } })));
+  const hot = tr.list?.length ? card('موضوعات داغ ۲۴ ساعت اخیر', el('div', { className: 'chips' }, tr.list.map(x => el('button', { type: 'button', className: 'tag', textContent: `${x.label} (${fmt(x.posts)})`, onclick: () => go('news', 'tag=' + encodeURIComponent(x.symbol || x.label)) })))) : '';
+  view.replaceChildren(tag ? btn('همه اخبار', () => go('news')) : '', hot, bar, box); draw();
 }
 
 // نقشه حرارتی: مستطیل‌چینی ساده (squarify) بر اساس ریشه ارزش معاملات
@@ -112,6 +119,48 @@ function chartCard(charts) {
 }
 const rateTile = (r, mini) => el('div', { className: 'rtile g-' + r.group + (mini ? ' mini' : '') }, el('small', {}, r.label), el('b', { textContent: fmt(r.price) }), el('div', {}, el('span', { textContent: r.unit + ' ' }), r.change == null ? '' : el('span', { className: 'chg ' + (r.change >= 0 ? 'upb' : 'dnb'), textContent: (r.change >= 0 ? '▲ ' : '▼ ') + fmt(Math.abs(r.change)) + '٪' })), mini ? '' : spark(r.spark, 120, 30));
 
+// ===== صفحهٔ اول: وضعیت صنایع و مقایسهٔ جریان نقدینگی حقیقی =====
+function sectorTiles(tiles) {
+  if (!tiles.length) return el('div', { className: 'empty' }, 'داده صنایع هنوز نیامده است.');
+  const mx = Math.max(1, ...tiles.map(t => Math.abs(t.change)));
+  return el('div', { className: 'stiles' }, tiles.map(t => { const a = Math.min(1, Math.abs(t.change) / mx), bg = t.change >= 0 ? `hsl(145 ${45 + a * 25}% ${86 - a * 38}%)` : `hsl(4 ${55 + a * 25}% ${88 - a * 40}%)`;
+    return el('button', { type: 'button', className: 'stile' + (a > .55 ? ' dark' : ''), style: `background:${bg}`, onclick: () => go('screener', 'sec=' + encodeURIComponent(t.sector)) }, el('b', { textContent: t.sector }), el('small', { textContent: `${t.change > 0 ? '+' : t.change < 0 ? '−' : ''}${fmt(Math.abs(t.change))}٪` })); }));
+}
+function flowChart(rows) {
+  if (!rows.length) return el('div', { className: 'empty' }, 'برای این بازه دادهٔ پول حقیقی نیست (نیازمند منبع BrsApi و چند روز تاریخچه).');
+  const B = 1e10, vals = rows.map(r => r.money / B), mx = Math.max(1, ...vals.map(Math.abs)), bw = 34, w = Math.max(340, rows.length * bw + 20), h = 330, mid = h / 2 - 10, k = (mid - 34) / mx;
+  const lab = n => n.length > 15 ? n.slice(0, 14) + '…' : n;
+  const g = rows.map((r, i) => { const v = vals[i], x = 10 + i * bw, hh = Math.max(2, Math.abs(v) * k), y = v >= 0 ? mid - hh : mid;
+    return svg('g', {}, svg('rect', { x: x + 4, y, width: bw - 8, height: hh, rx: 4, fill: v >= 0 ? '#12a874' : '#e5484d' }),
+      svg('text', { x: x + bw / 2, y: v >= 0 ? y - 4 : y + hh + 11, 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle', fill: v >= 0 ? '#0a8f5b' : '#d6382f' }, (v < 0 ? '−' : '') + fmt(Math.round(Math.abs(v)))),
+      svg('text', { transform: `translate(${x + bw / 2 + 4},${v >= 0 ? mid + 8 : mid - 8}) rotate(-90)`, 'font-size': 10, 'text-anchor': v >= 0 ? 'end' : 'start', fill: '#44546b' }, lab(r.sector))); });
+  return el('div', { className: 'flowscroll' }, svg('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, style: 'direction:ltr' }, svg('line', { x1: 0, x2: w, y1: mid, y2: mid, stroke: '#7a889c', 'stroke-width': 1.5 }), ...g));
+}
+async function flowBoardCard() {
+  const box = el('div'), bar = el('div', { className: 'chips seg' }), R = [['today', 'امروز'], ['5', '۵ روز'], ['20', '۲۰ روز'], ['60', '۶۰ روز']], note = el('p', { className: 'hint' });
+  const tiles = el('div'); let cur = 'today';
+  const load = async r => { cur = r; [...bar.children].forEach((b, i) => b.classList.toggle('on', R[i][0] === r)); try { const d = await api('flowboard?range=' + r);
+    box.replaceChildren(flowChart(d.rows)); note.textContent = r === 'today' ? 'خالص پول حقیقی امروز (میلیارد تومان). بازار باز است؟ عدد تا پایان روز تغییر می‌کند.' : `مجموع ${fmt(d.days)} روز کامل اخیر (میلیارد تومان)${d.days < +r ? ` — فقط ${fmt(d.days)} روز تاریخچه داریم` : ''}.`;
+    if (!tiles.childNodes.length) tiles.replaceChildren(sectorTiles(d.tiles)); } catch (e) { box.textContent = e.message; } };
+  R.forEach(([r, t]) => bar.append(el('button', { type: 'button', textContent: t, onclick: () => load(r) })));
+  await load('today');
+  return [card('وضعیت صنایع امروز', el('p', { className: 'hint' }, 'رنگ: تغییر قیمت (وزن‌دهی‌شده با ارزش). با لمس هر صنعت، نمادهایش را ببینید.'), tiles),
+    card('مقایسهٔ جریان نقدینگی حقیقی', bar, box, note)];
+}
+
+// ===== صفحهٔ صندوق‌ها =====
+async function funds() {
+  const d = await api('funds'); $t.textContent = 'صندوق‌ها'; $s.textContent = `${fmt(d.total)} صندوق قابل معامله — روز ${d.day ?? '—'}`;
+  if (!d.total) { view.replaceChildren(el('div', { className: 'empty' }, 'هنوز داده صندوق‌ها نیامده است.')); return; }
+  const mx = Math.max(0.01, ...d.cats.map(c => Math.abs(c.change))), list = el('div'); let open = null;
+  const show = c => { open = open === c.cat ? null : c.cat; list.replaceChildren(...(open ? [card(`${c.cat} — ${fmt(c.n)} صندوق`, el('div', { className: 'srows' }, c.funds.map(f => symRow({ ...f, ins: f.id }))))] : [])); [...grid.children].forEach((b, i) => b.classList.toggle('sel', open === d.cats[i].cat)); };
+  const grid = el('div', { className: 'stiles' }, d.cats.map(c => { const a = Math.min(1, Math.abs(c.change) / mx), bg = c.change >= 0 ? `hsl(145 ${45 + a * 25}% ${86 - a * 38}%)` : `hsl(4 ${55 + a * 25}% ${88 - a * 40}%)`;
+    return el('button', { type: 'button', className: 'stile' + (a > .55 ? ' dark' : ''), style: `background:${bg}`, onclick: () => show(c) }, el('b', { textContent: c.cat }), el('small', { textContent: `${c.change > 0 ? '+' : c.change < 0 ? '−' : ''}${fmt(Math.abs(c.change))}٪ · ${fmt(c.n)} صندوق` })); }));
+  view.replaceChildren(el('div', { className: 'tiles' }, tile('تعداد دسته‌ها', fmt(d.cats.length)), tile('میانگین تغییر قیمت', (d.avgChange > 0 ? '+' : d.avgChange < 0 ? '−' : '') + fmt(Math.abs(d.avgChange)) + '٪'), d.best ? tile('بیشترین رشد', `${d.best.symbol} ${d.best.change > 0 ? '+' : ''}${fmt(d.best.change)}٪`) : ''),
+    card('وضعیت امروز صندوق‌های قابل معامله', el('p', { className: 'hint' }, 'دسته‌بندی از روی نام صندوق است و ممکن است چند صندوق نادرست جا بگیرد. رنگ: میانگین تغییر قیمت وزن‌دهی‌شده با ارزش معاملات. با لمس هر دسته، صندوق‌هایش را ببینید.'), grid), list,
+    d.hasMoney ? card('جریان نقدینگی حقیقی دسته‌ها (امروز)', flowChart(d.cats.filter(c => c.money != null).sort((a, b) => b.money - a.money).map(c => ({ sector: c.cat, money: c.money }))), el('p', { className: 'hint' }, 'میلیارد تومان.')) : el('p', { className: 'hint' }, 'جریان پول حقیقی دسته‌ها فقط با منبع BrsApi نشان داده می‌شود.'));
+}
+
 async function home() {
   const h = await api('home'), tg = await api('news?limit=6').catch(() => []);
   $t.textContent = 'خانه'; $s.textContent = `${h.marketDay ? 'آخرین داده بازار: ' + h.marketDay + ' — ' + ago(h.marketAt) : 'هنوز داده‌ای دریافت نشده'}${h.now.open ? ' — بازار باز است' : h.now.trading ? ' — بازار بسته است' : ' — امروز تعطیل است'}`;
@@ -122,6 +171,7 @@ async function home() {
   out.push(el('div', { className: 'tiles' }, h.indices.slice(0, 2).map(i => el('div', { className: 'tile' }, el('small', {}, i.name), el('b', {}, fmt(i.value)), el('div', {}, signed(i.change), '٪ '), spark(i.spark))),
     el('div', { className: 'tile' }, el('small', {}, 'صعودی / نزولی'), el('b', {}, `${fmt(h.breadth.up)} / ${fmt(h.breadth.down)}`), el('div', { className: 'bar2' }, el('i', { style: `width:${h.breadth.up / tot * 100}%` }), el('u', { style: `width:${h.breadth.down / tot * 100}%` }))),
     el('div', { className: 'tile' }, el('small', {}, 'سود و زیان پرتفوی (تومان)'), el('b', {}, h.portfolio.positions.length ? signed(Math.round(h.portfolio.pnl / 10)) : '—'), el('small', {}, h.portfolio.positions.length ? fmt(h.portfolio.positions.length) + ' نماد' : 'موجودی ثبت نشده'))));
+  out.push(...await flowBoardCard().catch(() => []));
   out.push(el('div', { className: 'hero' }, chartCard(h.charts), card('نقشه بازار (اندازه = ارزش معاملات، رنگ = تغییر قیمت)', h.heat.length ? heatmap(h.heat) : el('div', { className: 'empty' }, 'داده بازار هنوز نیامده.'))));
   const tbl = rows => table(['نماد', 'قیمت', 'تغییر ٪', 'ارزش (میلیارد تومان)'], rows.map(r => [symLink(r), fmt(r.price), signed(r.change), money(r.value)]));
   out.push(card('نیاز به توجه', h.alerts.length ? h.alerts.map(a => el('div', { className: 'alert ' + a.level }, el('b', {}, a.title), a.text, ' ', a.ins ? btn('تحلیل', () => go('symbol', 'ins=' + a.ins + '&symbol=' + encodeURIComponent(a.title.split(':')[0]))) : null)) : el('div', { className: 'empty' }, 'فعلاً هشداری نیست. نمادها را به دیده‌بان یا پرتفوی اضافه کنید تا زیر نظر بگیرم.')));
@@ -145,8 +195,35 @@ async function ticker() {
 }
 function sysInfo(s) {
   const st = s.status, row = (n, k) => el('div', {}, st[k]?.ok ? pill('سالم', 'good') : st[k] ? pill('خطا', 'bad') : pill('—'), ` ${n}: ${ago(st[k]?.at)}`, st[k]?.error ? el('small', {}, ' — ' + st[k].error) : '');
-  return el('div', {}, row('بازار', 'market'), row('پول حقیقی و صف (TSETMC)', 'tse'), row('شاخص‌ها', 'indices'), row('پیام‌ها', 'notices'), row('اخبار (RSS)', 'feeds'), row('طلا و ارز', 'rates'), st.telegram && !st.telegram.off ? row('تلگرام', 'telegram') : '', row('تاریخچه نمادها', 'symbols'), row('پشتیبان‌گیری', 'backup'),
+  return el('div', {}, row('بازار', 'market'), row('پول حقیقی و صف (TSETMC)', 'tse'), row('شاخص‌ها', 'indices'), row('پیام‌ها', 'notices'), row('اخبار (RSS)', 'feeds'), row('شبکه کمان‌دار', 'social'), row('طلا و ارز', 'rates'), st.telegram && !st.telegram.off ? row('تلگرام', 'telegram') : '', row('تاریخچه نمادها', 'symbols'), row('پشتیبان‌گیری', 'backup'),
     el('div', { className: 'hint' }, st.tse?.ok ? `پول حقیقی و صف: فعال (${fmt(st.tse.matched)} نماد، ${fmt(st.tse.buyQueues)} صف خرید، ${fmt(st.tse.sellQueues)} صف فروش)` : s.hasBrs ? 'پول حقیقی و صف: از BrsApi' : 'پول حقیقی و صف بازار: فعلاً در دسترس نیست (خارج از ساعت بازار طبیعی است)'), el('div', { className: 'hint' }, `سیگنال ثبت‌شده برای آزمون پیشرو: ${fmt(s.signals)}`));
+}
+
+// نمودار سطحی ساده با محور و نقطهٔ پایانی
+function idxChart(pts, w = 340, h = 150) {
+  if (pts.length < 2) return el('div', { className: 'empty' }, 'تاریخچهٔ شاخص هنوز جمع نشده؛ هر روز یک نقطه اضافه می‌شود.');
+  const vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), pad = 16, X = i => pad + i / (pts.length - 1) * (w - 2 * pad), Y = v => h - 18 - (v - lo) / ((hi - lo) || 1) * (h - 40), up = vs.at(-1) >= vs[0], col = up ? '#0a8f5b' : '#d6382f';
+  const line = pts.map((p, i) => `${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+  return el('div', { className: 'areac' }, svg('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': 'نمودار شاخص', style: 'direction:ltr' },
+    svg('defs', {}, svg('linearGradient', { id: 'ag', x1: 0, y1: 0, x2: 0, y2: 1 }, svg('stop', { offset: '0%', 'stop-color': col, 'stop-opacity': .28 }), svg('stop', { offset: '100%', 'stop-color': col, 'stop-opacity': 0 }))),
+    svg('polygon', { points: `${X(0)},${h - 18} ${line} ${X(pts.length - 1)},${h - 18}`, fill: 'url(#ag)' }), svg('polyline', { points: line, fill: 'none', stroke: col, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }),
+    svg('circle', { cx: X(pts.length - 1), cy: Y(vs.at(-1)), r: 4, fill: col }),
+    svg('text', { x: pad, y: 12, 'font-size': 10, fill: '#98a2b3' }, fmt(Math.round(hi))), svg('text', { x: pad, y: h - 4, 'font-size': 10, fill: '#98a2b3' }, fmt(Math.round(lo))),
+    svg('text', { x: w - pad, y: h - 4, 'font-size': 10, fill: '#98a2b3', 'text-anchor': 'end' }, pts.at(-1).day)));
+}
+async function overviewCards() {
+  const o = await api('overview').catch(() => null); if (!o) return [];
+  const RNG = [[5, '۵ روز'], [20, '۲۰ روز'], [120, 'همه']]; let sel = o.indices[0]?.code, range = 20; const chart = el('div'), head = el('div', { className: 'idxhead' }), bar = el('div', { className: 'chips' }), rbar = el('div', { className: 'chips seg' });
+  const draw = () => { const x = o.indices.find(i => i.code === sel); if (!x) return; [...bar.children].forEach((b, i) => b.classList.toggle('on', o.indices[i].code === sel)); [...rbar.children].forEach((b, i) => b.classList.toggle('on', RNG[i][0] === range));
+    const pts = x.series.slice(-range); head.replaceChildren(el('b', { className: 'big', textContent: fmt(Math.round(x.value)) }), chgPill(x.change), pts.length > 1 ? el('small', { textContent: `${fmt(pts.length)} روز: ` }, chgPill((pts.at(-1).v / pts[0].v - 1) * 100)) : ''); chart.replaceChildren(idxChart(pts)); };
+  o.indices.forEach(x => bar.append(el('button', { type: 'button', textContent: x.name, onclick: () => { sel = x.code; draw(); } })));
+  RNG.forEach(([r, t]) => rbar.append(el('button', { type: 'button', textContent: t, onclick: () => { range = r; draw(); } })));
+  draw();
+  const L = ['< −۴٫۵', '−۴٫۵', '−۳٫۵', '−۲٫۵', '−۱٫۵', '−۰٫۵', '۰٫۵', '۱٫۵', '۲٫۵', '۳٫۵', '> ۴٫۵'], mx = Math.max(1, ...o.bins), mid = 5;
+  const hist = el('div', { className: 'hist' }, o.bins.map((n, i) => el('div', { className: 'hcol' }, el('small', { textContent: fmt(n) }), el('i', { className: i < mid ? 'dn' : i > mid ? 'up' : '', style: `height:${Math.max(2, n / mx * 100)}%` }), el('small', { className: 'hl', textContent: i === mid ? '۰' : i < mid ? L[i] : L[i] }))));
+  return [card('شاخص‌ها', bar, head, chart, rbar, el('p', { className: 'hint' }, `تاریخچه از زمان نصب جمع می‌شود (${fmt(o.histDays)} روز تا امروز).`)),
+    card('گسترهٔ بازار', el('div', { className: 'row' }, pill(`${fmt(o.up)} مثبت`, 'good'), pill(`${fmt(o.down)} منفی`, 'bad'), pill(`${fmt(o.flat)} بدون تغییر`, '')), hist, el('p', { className: 'hint' }, 'محور افقی: درصد تغییر قیمت پایانی؛ ارتفاع: تعداد نماد.')),
+    el('div', { className: 'tiles', style: 'margin:12px 0' }, tile('ارزش کل معاملات', fmt(Math.round(o.value / 1e10)) + ' میلیارد تومان'), o.money == null ? '' : tile('خالص پول حقیقی', (o.money < 0 ? '−' : '+') + fmt(Math.abs(Math.round(o.money / 1e10))) + ' میلیارد تومان'), o.hasQueues ? tile('صف خرید / فروش', `${fmt(o.buyQueues)} / ${fmt(o.sellQueues)}`) : '')];
 }
 
 async function market() {
@@ -154,7 +231,8 @@ async function market() {
   const m = await api(`market?filter=${f}&q=${encodeURIComponent(q)}`);
   $t.textContent = 'بازار'; $s.textContent = `${fmt(m.total)} نماد — روز ${m.day ?? '—'}`;
   const chips = { short: 'فهرست کوتاه (غربال خرید)', ...m.filters };
-  view.replaceChildren(el('div', { className: 'chips' }, Object.entries(chips).map(([k, v]) => el('button', { type: 'button', className: k === f ? 'on' : '', textContent: v, onclick: () => go('market', 'f=' + k) }))),
+  const ov = f === 'short' && !q ? await overviewCards() : [];
+  view.replaceChildren(...ov, el('div', { className: 'chips' }, Object.entries(chips).map(([k, v]) => el('button', { type: 'button', className: k === f ? 'on' : '', textContent: v, onclick: () => go('market', 'f=' + k) }))),
     card(chips[f], f === 'short' ? el('p', { className: 'hint' }, 'ورودی غربال: نقدشونده، دارای ورود پول حقیقی و بدون صف. تأیید نهایی در صفحه تحلیل هر نماد انجام می‌شود.') : '',
       table(['نماد', 'نام', 'صنعت', 'قیمت', 'تغییر ٪', 'ارزش (میلیارد تومان)', 'پول حقیقی (میلیارد تومان)', 'قدرت خریدار', 'P/E'], m.rows.map(r => [symLink(r), r.name, r.sector, fmt(r.price), signed(r.change), money(r.value), r.money == null ? '—' : money(r.money, true), r.power == null ? '—' : fmt(r.power), r.pe == null ? '—' : fmt(r.pe)]), 'نمادی با این شرط نیست یا داده بازار هنوز نیامده.')));
 }
@@ -243,14 +321,32 @@ async function portfolio() {
 }
 
 async function perf() {
-  const p = await api('performance'); $t.textContent = 'عملکرد و اعتبار قواعد'; $s.textContent = `نسخه قواعد: ${p.rules.version} — ${fmt(p.symbols)} نماد با تاریخچه کافی`;
-  const row = (n, x) => [n, fmt(x.n), pct(x.win), pct(x.avg), x.days == null ? '—' : fmt(x.days) + ' روز'];
-  view.replaceChildren(el('div', { className: 'alert warn' }, el('b', {}, 'هشدار صادقانه'), 'بک‌تست روی گذشته است و تضمین آینده نیست. فقط نمادهای فهرست کوتاه و دیده‌بان بررسی می‌شوند و این نمونه کوچک و گرفتار سوگیری بقاست. وزن اصلی را به «معاملات واقعی» و «آزمون پیشرو» بدهید.'),
-    el('div', { className: 'alert' }, el('b', {}, 'قاعده خروج'), 'خروج فقط با سیگنال فروش (۳ دلیل از ۵) یا بسته‌شدن زیر حد ضرر است؛ هر دو در بازگشایی روز بعد اجرا می‌شوند. حد ضرر ۴٪ و متحرک (۴٪ زیر اوج، پس از ۳٪ سود). معامله‌های هنوز باز در آمار نمی‌آیند. نسخه قواعد جدید است و آمار قدیمی با آن قابل مقایسه نیست.'),
-    card('خلاصه', table(['منبع', 'تعداد معامله بسته‌شده', 'درصد برد', 'میانگین سود هر معامله (پس از کارمزد)', 'میانگین نگهداری'], [row('بک‌تست ۷۰٪ اول (آموزش)', p.train), row('بک‌تست ۳۰٪ آخر (آزمون)', p.test), row('آزمون پیشرو (سیگنال‌های ثبت‌شده)', { n: p.forward.closed, win: p.forward.win, avg: p.forward.avg, days: p.forward.days }), row('معاملات واقعی شما', p.real)])),
+  const [p, tr] = await Promise.all([api('performance'), api('trend').catch(() => null)]); $t.textContent = 'عملکرد و اعتبار قواعد'; $s.textContent = `نسخه قواعد ${p.rules.version} — ${fmt(p.symbols)} نماد با تاریخچهٔ کافی`;
+  const F = { n: p.forward.closed, win: p.forward.win, avg: p.forward.avg, days: p.forward.days };
+  const srcs = [['معاملات واقعی شما', p.real, 'مهم‌ترین'], ['آزمون پیشرو', F, 'سیگنال‌های ثبت‌شده'], ['بک‌تست آزمون (۳۰٪ آخر)', p.test, 'گذشته'], ['بک‌تست آموزش (۷۰٪ اول)', p.train, 'گذشته']];
+  const mx = Math.max(1, ...srcs.map(x => Math.abs(x[1].avg ?? 0)));
+  const level = n => n >= 30 ? ['نمونه کافی', 'good'] : n >= 10 ? ['نمونه کم', 'warn'] : ['نمونه خیلی کم', 'bad'];
+  const done = (p.real.n ?? 0) + (F.n ?? 0), good = done >= 20 && F.avg > 0 && (F.win ?? 0) >= 50, bad = done >= 20 && !good;
+  const head = el('div', { className: 'pverdict ' + (done < 20 ? 'wait' : good ? 'ok' : 'no') },
+    el('b', { textContent: done < 20 ? 'هنوز زود است برای قضاوت' : good ? 'تا اینجا نتیجه مثبت است' : 'تا اینجا قواعد هزینه‌ها را جبران نکرده‌اند' }),
+    el('p', { textContent: done < 20 ? `فقط ${fmt(done)} معاملهٔ بسته‌شده (واقعی و پیشرو) داریم. زیر ۲۰ معامله، هر درصدی تصادفی است و نباید به آن تکیه کرد.` : good ? 'آزمون پیشرو و معاملات واقعی هنوز مثبت‌اند. این هم تضمین آینده نیست؛ دنبال کردن را ادامه بده.' : 'اگر این وضعیت با نمونهٔ بیشتر هم ادامه یافت، قواعد را عوض کن یا کوچک‌تر معامله کن.' }),
+    el('div', { className: 'pprog' }, el('i', { style: `width:${Math.min(100, done / 30 * 100).toFixed(0)}%` })), el('small', { textContent: `${fmt(Math.min(done, 30))} از ۳۰ معامله برای نمونهٔ قابل‌اتکا` }));
+  const box = ([t, x, sub]) => { const lv = level(x.n ?? 0); return el('div', { className: 'pstat' }, el('div', { className: 'ph' }, el('b', { textContent: t }), pill(lv[0], lv[1])), el('small', { textContent: `${sub} · ${fmt(x.n ?? 0)} معاملهٔ بسته${x.days != null ? ' · نگهداری ' + fmt(x.days) + ' روز' : ''}` }),
+    x.n ? el('div', { className: 'pm' }, el('div', {}, el('small', { textContent: 'درصد برد' }), el('span', { className: 'wb' }, el('i', { style: `width:${Math.max(0, Math.min(100, x.win ?? 0))}%` })), el('b', { textContent: pct(x.win) })),
+      el('div', {}, el('small', { textContent: 'میانگین سود هر معامله (پس از کارمزد)' }), divBar(x.avg, mx, x.avg == null ? '—' : `${x.avg > 0 ? '+' : x.avg < 0 ? '−' : ''}${fmt(Math.abs(x.avg))}٪`))) : el('small', { className: 'hint', textContent: 'هنوز معامله‌ای بسته نشده است.' })); };
+  const rec = p.forward.recent.map(x => el('div', { className: 'srow' }, el('span', { className: 'sn' }, el('b', { textContent: x.symbol }), el('small', { textContent: `${x.day} · امتیاز ${fmt(x.score)} · قیمت ${fmt(x.price)}` })),
+    x.status === 'closed' ? chgPill(x.ret) : pill(x.status === 'missed' ? 'صف بود' : x.status === 'open' ? 'باز' : 'در جریان', ''), el('small', { className: 'sv', textContent: x.status === 'closed' ? `${x.reason}، ${fmt(x.days)} روز` : x.status === 'open' ? `تا امروز ${pct(x.ret)}` : x.status === 'missed' ? 'اجرا نمی‌شد' : '' })));
+  const sm = tr?.outcomes?.sum, ST = { weak: 'ضعف روند', broken: 'روند شکسته' };
+  view.replaceChildren(head, el('div', { className: 'pgrid2' }, srcs.map(box)),
     p.real.byVerdict.length ? card('معاملات شما به تفکیک نظر سامانه', table(['نظر سامانه هنگام خرید', 'تعداد', 'میانگین سود ٪'], p.real.byVerdict.map(v => [v.verdict, fmt(v.n), signed(v.avg)]))) : '',
-    card('سیگنال‌های اخیر', table(['روز', 'نماد', 'قیمت', 'امتیاز', 'نتیجه'], p.forward.recent.map(s => [s.day, s.symbol, fmt(s.price), fmt(s.score), s.status === 'closed' ? pct(s.ret) + ' (' + s.reason + '، ' + fmt(s.days) + ' روز)' : s.status === 'missed' ? 'صف خرید، اجرا نمی‌شد' : s.status === 'open' ? 'باز: ' + pct(s.ret) + ' تا امروز' : 'در جریان']), 'هنوز سیگنالی ثبت نشده؛ هر روز پس از بسته شدن بازار خودکار ثبت می‌شود.')),
-    card('به تفکیک نماد', table(['نماد', 'آموزش: تعداد', 'برد ٪', 'میانگین ٪', 'آزمون: تعداد', 'برد ٪', 'میانگین ٪'], p.per.map(x => [x.symbol, fmt(x.train.n), pct(x.train.win), pct(x.train.avg), fmt(x.test.n), pct(x.test.win), pct(x.test.avg)]))));
+    card('سیگنال‌های اخیر', rec.length ? el('div', { className: 'srows' }, rec) : el('div', { className: 'empty' }, 'هنوز سیگنالی ثبت نشده؛ هر روز پس از بسته شدن بازار ثبت می‌شود.')),
+    sm && Object.values(sm).some(x => x.n) ? card('بعد از هشدار «ضعف روند» قیمت چه شد؟', el('p', { className: 'hint' }, 'میانگین بازده نماد بعد از ۵، ۱۰ و ۲۰ جلسه از روز هشدار. اگر بعد از هشدار معمولاً منفی باشد، قاعدهٔ سیو سود کار می‌کند.'),
+      table(['حالت', 'بعد از', 'تعداد', 'میانگین ٪', 'کاهشی ٪'], ['weak', 'broken'].flatMap(st => [5, 10, 20].map(h => { const x = sm[st + h]; return x?.n ? [ST[st], fmt(h) + ' جلسه', fmt(x.n), signed(x.avg), pct(x.down)] : null; }).filter(Boolean)))) : '',
+    el('details', { className: 'card' }, el('summary', {}, 'قاعدهٔ خروج و محدودیت‌های این آمار'),
+      el('p', { className: 'hint' }, 'خروج فقط با سیگنال فروش (۳ دلیل از ۵) یا بسته‌شدن زیر حد ضرر است و هر دو در بازگشایی روز بعد اجرا می‌شوند. حد ضرر ۴٪ و متحرک (۴٪ زیر اوج، پس از ۳٪ سود). معامله‌های هنوز باز در آمار نمی‌آیند و نسخهٔ قواعد جدید با آمار قدیمی قابل مقایسه نیست.'),
+      el('p', { className: 'hint' }, 'بک‌تست روی گذشته است و تضمین آینده نیست. فقط نمادهای فهرست کوتاه و دیده‌بان بررسی می‌شوند و نمونه کوچک و گرفتار سوگیری بقاست. وزن اصلی را به «معاملات واقعی» و «آزمون پیشرو» بده.')),
+    el('details', { className: 'card' }, el('summary', {}, 'جزئیات بک‌تست به تفکیک نماد'),
+      table(['نماد', 'آموزش: تعداد', 'برد ٪', 'میانگین ٪', 'آزمون: تعداد', 'برد ٪', 'میانگین ٪'], p.per.map(x => [x.symbol, fmt(x.train.n), pct(x.train.win), pct(x.train.avg), fmt(x.test.n), pct(x.test.win), pct(x.test.avg)]))));
 }
 
 async function settings() {
@@ -428,7 +524,7 @@ async function trendCards() {
   return out;
 }
 
-const routes = { screener, sectors, import: importPage, behavior, rates, news, home, market, symbol, compare, portfolio, perf, settings };
+const routes = { funds, screener, sectors, import: importPage, behavior, rates, news, home, market, symbol, compare, portfolio, perf, settings };
 // ---- ظاهر موبایل: نوار بالا، تب‌های پایین و برگه «بیشتر»
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = { home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', market: 'M4 20V10M10 20V4M16 20v-8M22 20H2', screener: 'M3 5h18l-7 8v6l-4 2v-8z', symbol: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5', portfolio: 'M3 7h18v13H3zM8 7V4h8v3', more: 'M5 12h.01M12 12h.01M19 12h.01' };
